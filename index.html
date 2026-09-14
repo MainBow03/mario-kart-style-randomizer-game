@@ -173,7 +173,25 @@
 
             <div class="text-center">
                 <button id="btn-finish-race" onclick="finishRace()" class="hidden bg-green-600 hover:bg-green-500 text-white text-2xl px-12 py-4 rounded-full font-black shadow-xl shadow-green-600/30 transition-all uppercase tracking-widest w-full md:w-auto">
-                    Calcola Classifica Round 📊
+                    Calcola Risultati Round 📊
+                </button>
+            </div>
+        </div>
+
+        <!-- NUOVA SCHERMATA: Risultati Intermedi del Round -->
+        <div id="screen-round-results" class="screen w-full max-w-4xl mx-auto">
+            <div class="text-center mb-8">
+                <h2 class="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-green-500 mb-2">Risultati Round <span id="results-round-num"></span></h2>
+                <p class="text-gray-400">Ecco l'ordine di arrivo di questa gara!</p>
+            </div>
+
+            <div id="round-results-grid" class="flex flex-col gap-3 bg-gray-900/80 p-6 rounded-2xl border border-gray-700 shadow-2xl mb-8">
+                <!-- Generato via JS -->
+            </div>
+
+            <div class="text-center">
+                <button onclick="showGeneralStandings()" class="bg-purple-600 hover:bg-purple-500 text-white text-xl px-10 py-4 rounded-xl font-bold shadow-lg shadow-purple-500/30 transition-all uppercase">
+                    Vedi Classifica Generale 📊
                 </button>
             </div>
         </div>
@@ -264,7 +282,7 @@
                     <!-- Generato via JS -->
                 </div>
                 
-                <!-- NUOVO: Dettaglio Squadre (Visibile solo in modalità team a fine gioco) -->
+                <!-- Dettaglio Squadre (Visibile solo in modalità team a fine gioco) -->
                 <div id="final-team-breakdown-container" class="hidden mt-12 bg-gray-900/50 p-6 rounded-2xl border border-gray-700 shadow-2xl">
                     <h3 class="text-2xl font-bold text-center mb-6 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-green-400">Classifica Dettagliata Squadre</h3>
                     <div id="final-team-breakdown-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -328,6 +346,9 @@
         let playersState = []; 
         let teamScoresState = [];
         let currentRound = 1;
+        
+        // Variabile globale per salvare chi è stato eliminato in questo round
+        let eliminatedThisRoundGlobal = null;
 
         // --- STREAMING_CHUNK:Config & UI Helpers... ---
         function setGameMode(mode) {
@@ -387,6 +408,7 @@
                 screenId === 'screen-config' ? 'Configurazione Partita' :
                 screenId === 'screen-select' ? 'Selezione Personaggi' :
                 screenId === 'screen-race' ? `Round ${currentRound} in corso...` :
+                screenId === 'screen-round-results' ? `Risultati Gara ${currentRound}` :
                 screenId === 'screen-standings' ? `Classifica Round ${currentRound}` : 'Risultati Finali';
         }
 
@@ -633,39 +655,79 @@
             }
         }
 
-        // --- STREAMING_CHUNK:Standings Calculation... ---
+        // --- STREAMING_CHUNK:Standings Calculation & Intermediate Results... ---
+        
         function finishRace() {
             const activePlayers = playersState.filter(p => !p.isEliminated);
 
             // 1. Ordina per punteggio del round (hiddenTieBreaker)
             activePlayers.sort((a, b) => b.hiddenTieBreaker - a.hiddenTieBreaker);
 
-            // 2. Assegna punti
+            // 2. Prepara il sistema di punti
             const ptsArray = getPointsSystem(config.players);
+            
+            // 3. Genera la UI per i risultati di questo round
+            document.getElementById('results-round-num').innerText = currentRound;
+            const resultsGrid = document.getElementById('round-results-grid');
+            resultsGrid.innerHTML = '';
+
             activePlayers.forEach((p, index) => {
-                p.totalPoints += ptsArray[index];
+                const pointsWon = ptsArray[index];
+                // Salviamo temporaneamente i punti vinti per usarli dopo
+                p.pointsWonThisRound = pointsWon; 
+                
+                const isFirst = index === 0;
+                const bgClass = isFirst ? 'bg-yellow-500/20 border-yellow-500' : 'bg-gray-800 border-gray-700';
+                
+                resultsGrid.innerHTML += `
+                    <div class="flex items-center justify-between p-3 rounded-lg border ${bgClass}">
+                        <div class="flex items-center gap-4">
+                            <span class="font-black text-xl w-8 text-center ${isFirst ? 'text-yellow-400' : 'text-gray-400'}">${index + 1}°</span>
+                            <img src="${p.url}" class="w-10 h-10 rounded-full border border-gray-600 object-cover">
+                            <span class="font-bold text-lg">${p.name}</span>
+                        </div>
+                        <div class="flex items-center gap-6">
+                            <span class="text-sm text-gray-400 font-mono">Dadi: ${p.roll1 + p.roll2}</span>
+                            <span class="font-black text-green-400 text-xl">+${pointsWon} pt</span>
+                        </div>
+                    </div>
+                `;
             });
 
-            // 3. Salva rank precedente e ricalcola rank
+            // Passa alla nuova schermata invece che alla classifica generale
+            switchScreen('screen-round-results');
+        }
+
+        function showGeneralStandings() {
+            const activePlayers = playersState.filter(p => !p.isEliminated);
+
+            // Assegna effettivamente i punti che abbiamo calcolato prima
+            activePlayers.forEach(p => {
+                p.totalPoints += p.pointsWonThisRound;
+            });
+
+            // Salva rank precedente
             playersState.forEach(p => p.prevRank = p.currentRank);
             
+            // Ordina la classifica generale
             playersState.sort((a, b) => {
                 if (a.isEliminated !== b.isEliminated) return a.isEliminated ? 1 : -1;
                 if (a.isEliminated && b.isEliminated) return b.eliminationRound - a.eliminationRound;
                 return b.totalPoints - a.totalPoints;
             });
 
-            let eliminatedThisRound = null;
+            // Gestione eliminazione
+            eliminatedThisRoundGlobal = null;
             if (gameMode === 'elimination' && currentRound >= 2 && activePlayers.length > 1) {
                 for (let i = playersState.length - 1; i >= 0; i--) {
                     if (!playersState[i].isEliminated) {
                         playersState[i].isEliminated = true;
                         playersState[i].eliminationRound = currentRound;
-                        eliminatedThisRound = playersState[i];
+                        eliminatedThisRoundGlobal = playersState[i];
                         break;
                     }
                 }
-                
+                // Riordina se qualcuno è stato eliminato
                 playersState.sort((a, b) => {
                     if (a.isEliminated !== b.isEliminated) return a.isEliminated ? 1 : -1;
                     if (a.isEliminated && b.isEliminated) return b.eliminationRound - a.eliminationRound;
@@ -673,15 +735,16 @@
                 });
             }
             
+            // Assegna il nuovo currentRank
             playersState.forEach((p, index) => {
                 p.currentRank = index + 1;
             });
 
-            // Calcolo Punti Squadra
+            // Logica per le squadre
             if (gameMode === 'team') {
                 teamScoresState.forEach(t => {
                     t.prevRank = t.currentRank;
-                    t.totalPoints = 0; // ricalcoliamo da zero per sicurezza
+                    t.totalPoints = 0; 
                 });
                 
                 playersState.forEach(p => {
@@ -697,7 +760,7 @@
                 });
             }
 
-            renderStandings(eliminatedThisRound);
+            renderStandings(eliminatedThisRoundGlobal);
         }
 
         // --- STREAMING_CHUNK:Colors & Grid Setup... ---
