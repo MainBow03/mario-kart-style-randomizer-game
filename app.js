@@ -90,7 +90,7 @@
             selectedCharacters = [];
             
             if (mode === 'random') {
-                let shuffled = [...roster].sort(() => 0.5 - Math.random());
+                let shuffled = gpShuffle([...roster]);
                 selectedCharacters = shuffled.slice(0, config.players);
                 startChampionship();
             } else {
@@ -937,7 +937,6 @@ function renderSelectionGrid() {
         div.dataset.universe = getCharacterUniverse(char);
         if (isSelected && gameMode === 'team') {
             const teamIndex = Math.min(teamsData.length-1, Math.floor(selectedIndex / config.teamMembers));
-            div.style.borderColor = teamsData[teamIndex].border.replace('border-','') ? '' : '';
             div.classList.add(teamsData[teamIndex].border);
         }
         div.innerHTML =
@@ -1589,6 +1588,8 @@ function showGeneralStandings() {
 }
 
 function finalizeGeneralStandings() {
+    playersState.forEach(function(player) { player.prevRank = player.currentRank; });
+    teamScoresState.forEach(function(team) { team.prevRank = team.currentRank; });
     playersState.sort(function(a,b) {
         if (a.isEliminated !== b.isEliminated) return a.isEliminated ? 1 : -1;
         if (a.isEliminated && b.isEliminated) return (b.eliminationRound || 0)-(a.eliminationRound || 0);
