@@ -251,7 +251,7 @@
                 div.innerHTML = `
                     ${teamTag}
                     <div class="w-12 h-12 rounded-full overflow-hidden shrink-0 border-2 border-gray-600 relative">
-                        <img src="${p.url}" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/50/333/fff?text=${p.name.charAt(0)}'">
+                        <img src="${p.avatarUrl || p.url}" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/50/333/fff?text=${p.name.charAt(0)}'">
                     </div>
                     <div class="flex-grow min-w-0">
                         <div class="font-bold text-sm truncate">${p.name}</div>
@@ -356,7 +356,7 @@
                     <div class="flex items-center justify-between p-3 rounded-lg border ${bgClass}">
                         <div class="flex items-center gap-4">
                             <span class="font-black text-xl w-8 text-center ${isFirst ? 'text-yellow-400' : 'text-gray-400'}">${index + 1}°</span>
-                            <img src="${p.url}" class="w-10 h-10 rounded-full border border-gray-600 object-cover">
+                            <img src="${p.avatarUrl || p.url}" class="w-10 h-10 rounded-full border border-gray-600 object-cover">
                             <span class="font-bold text-lg">${p.name}</span>
                         </div>
                         <div class="flex items-center gap-6">
@@ -573,7 +573,7 @@
                     ${tooltipHtml}
                     <div class="font-black text-lg w-6 text-center opacity-80">${p.currentRank}°</div>
                     <div class="w-10 h-10 rounded-full overflow-hidden border border-black/20 shrink-0 relative">
-                        <img src="${p.url}" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/40/333/fff?text=${p.name.charAt(0)}'">
+                        <img src="${p.avatarUrl || p.url}" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/40/333/fff?text=${p.name.charAt(0)}'">
                         ${p.isEliminated ? '<div class="absolute inset-0 bg-red-900/60 flex items-center justify-center text-xl backdrop-blur-[1px]">☠️</div>' : ''}
                         ${teamTag}
                     </div>
@@ -708,7 +708,7 @@
                             <div class="flex items-center justify-between bg-gray-900 p-2 rounded-lg text-sm border border-gray-700">
                                 <div class="flex items-center gap-2">
                                     <span class="font-bold text-gray-400 w-6 text-right">${m.currentRank}°</span>
-                                    <img src="${m.url}" class="w-8 h-8 rounded-full object-cover border border-gray-600">
+                                    <img src="${m.avatarUrl || m.url}" class="w-8 h-8 rounded-full object-cover border border-gray-600">
                                     <span class="font-semibold truncate max-w-[100px] text-gray-200">${m.name}</span>
                                 </div>
                                 <span class="font-bold text-yellow-400">${m.totalPoints} pt</span>
@@ -1346,7 +1346,7 @@ function setupRaceScreen(preserveRolls) {
                 teamTag = '<div class="absolute -top-2 -left-2 text-sm z-10 bg-gray-900 rounded-full w-6 h-6 flex items-center justify-center border ' + team.border + '">' + team.emoji + '</div>';
             }
             div.className = 'bg-gray-800 rounded-xl p-3 flex items-center gap-3 border border-gray-700 shadow-md relative gp-racer-card';
-            const image = '<img src="' + gpEscape(player.url) + '" alt="' + gpEscape(player.name) + '" class="w-full h-full object-cover" onerror="this.style.display=\'none\'">';
+            const image = '<img src="' + gpEscape(player.avatarUrl || player.url) + '" alt="' + gpEscape(player.name) + '" class="w-full h-full object-cover" onerror="this.style.display=\'none\'">';
             let rollText = '';
             if (player.roll1 !== null && player.roll2 !== null) rollText = '[ ' + player.roll1 + ' ] + [ ' + player.roll2 + ' ] = ' + (player.roll1+player.roll2);
             else if (player.roll1 !== null) rollText = 'Lancio 1: [ ' + player.roll1 + ' ]';
@@ -1504,8 +1504,9 @@ function renderTieBreakGroup() {
             return !segment.resolved && segment.keys.includes(item.key);
         });
         const entry = item.entry;
-        const avatar = entry.url ?
-            '<img src="' + gpEscape(entry.url) + '" alt="" onerror="this.style.display=\'none\'">' :
+        const avatarUrl = entry.avatarUrl || entry.url;
+        const avatar = avatarUrl ?
+            '<img src="' + gpEscape(avatarUrl) + '" alt="" onerror="this.style.display=\'none\'">' :
             '<span>' + gpEscape(entry.emoji || '🏁') + '</span>';
         const value = result === undefined || result === null ? '—' : result;
         const status = group.rolling.has(item.key) ? 'Sta lanciando' : pending ? 'Deve tirare' : active ? 'Risultato da confermare' : unresolved ? 'In attesa dello spareggio precedente' : 'Posizione confermata';
@@ -1685,7 +1686,7 @@ function renderRoundResults() {
             winnerCard.classList.remove('hidden');
             winnerCard.innerHTML =
                 '<div class="gp-race-winner-kicker">🏁 VINCITORE DEL CIRCUITO</div>' +
-                '<div class="gp-race-winner-main"><div class="gp-race-winner-avatar"><img src="' + gpEscape(winner.url) + '" alt="' + gpEscape(winner.name) + '" onerror="this.style.display=\'none\'"><span>' + gpEscape((winner.name||'?').charAt(0).toUpperCase()) + '</span></div>' +
+                '<div class="gp-race-winner-main"><div class="gp-race-winner-avatar"><img src="' + gpEscape(winner.avatarUrl || winner.url) + '" alt="' + gpEscape(winner.name) + '" onerror="this.style.display=\'none\'"><span>' + gpEscape((winner.name||'?').charAt(0).toUpperCase()) + '</span></div>' +
                 '<div class="gp-race-winner-copy"><strong>' + gpEscape(winner.name) + '</strong><small>' + gpEscape(info.cup.name) + ' · ' + gpEscape(info.track.name) + '</small></div>' +
                 '<div class="gp-race-winner-points">+' + (winner.pointsWonThisRound||0) + '<small>PT</small></div></div>';
         } else winnerCard.classList.add('hidden');
@@ -1709,7 +1710,7 @@ function renderRoundResults() {
         const bonus = player.eventBonus ? '<small class="gp-result-detail gp-result-bonus">Evento: ' + (player.eventBonus>0?'+':'') + player.eventBonus + ' pt</small>' : '';
         resultsGrid.innerHTML += '<div class="flex items-center justify-between p-3 rounded-lg border ' + bg + '">' +
             '<div class="flex items-center gap-4 min-w-0"><span class="font-black text-xl w-8 text-center ' + (first?'text-yellow-400':'text-gray-400') + '">' + (index+1) + '°</span>' +
-            '<img src="' + gpEscape(player.url) + '" alt="" class="w-10 h-10 rounded-full border border-gray-600 object-cover">' +
+            '<img src="' + gpEscape(player.avatarUrl || player.url) + '" alt="" class="w-10 h-10 rounded-full border border-gray-600 object-cover">' +
             '<span class="font-bold text-lg truncate">' + gpEscape(player.name) + '</span></div>' +
             '<div class="flex flex-col items-end gap-1 shrink-0"><span class="text-sm text-gray-400 font-mono">Dadi: ' + (player.roll1+player.roll2) + '</span>' +
             tie + bonus + '<span class="font-black text-green-400 text-xl">+' + player.pointsWonThisRound + ' pt</span></div></div>';
@@ -1885,7 +1886,7 @@ function setPodiumImage(rank,player,isTeam) {
         replacement.textContent = emoji;
         existing.replaceWith(replacement);
     } else {
-        const url = player ? player.url : '';
+        const url = player ? (player.avatarUrl || player.url) : '';
         if (existing.tagName === 'IMG') {
             existing.src = url || 'https://placehold.co/200x200/333/fff?text=—';
         } else {
