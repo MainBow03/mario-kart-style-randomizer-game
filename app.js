@@ -1596,31 +1596,37 @@ function applyTrackEvent(activePlayers) {
     activePlayers.forEach(function(player) { player.eventBonus = 0; });
     if (!currentTrackEvent || !activePlayers.length) return;
     const give = function(player,delta) {
-        if (!player) return;
-        player.eventBonus += delta;
-        player.pointsWonThisRound = Math.max(0,(player.pointsWonThisRound || 0)+delta);
+        if (!player) return 0;
+        const before = player.pointsWonThisRound || 0;
+        const after = Math.max(0,before+delta);
+        const applied = after-before;
+        player.eventBonus += applied;
+        player.pointsWonThisRound = after;
+        return applied;
     };
     if (currentTrackEvent.type === 'leader') {
-        give(activePlayers[0],currentTrackEvent.delta);
-        currentTrackEvent.outcome = activePlayers[0].name + ' riceve +' + currentTrackEvent.delta + ' punti.';
+        const applied = give(activePlayers[0],currentTrackEvent.delta);
+        currentTrackEvent.outcome = activePlayers[0].name + ' riceve +' + applied + ' punti.';
     } else if (currentTrackEvent.type === 'blueShell') {
-        give(activePlayers[0],-currentTrackEvent.delta);
-        if (activePlayers[1]) give(activePlayers[1],currentTrackEvent.delta);
-        currentTrackEvent.outcome = activePlayers[0].name + ' perde punti; ' + (activePlayers[1] ? activePlayers[1].name + ' guadagna +' + currentTrackEvent.delta + '.' : 'nessun secondo classificato.');
+        const penalty = give(activePlayers[0],-currentTrackEvent.delta);
+        const bonus = activePlayers[1] ? give(activePlayers[1],currentTrackEvent.delta) : 0;
+        currentTrackEvent.outcome = activePlayers[0].name + (penalty ? ' perde ' + Math.abs(penalty) + ' pt' : ' non perde punti') + '; ' +
+            (activePlayers[1] ? activePlayers[1].name + (bonus ? ' guadagna +' + bonus + '.' : ' non riceve bonus.') : 'nessun secondo classificato.');
     } else if (currentTrackEvent.type === 'second') {
-        give(activePlayers[1],currentTrackEvent.delta);
-        currentTrackEvent.outcome = activePlayers[1] ? activePlayers[1].name + ' riceve +' + currentTrackEvent.delta + ' punti.' : 'Bonus non assegnato.';
+        const applied = give(activePlayers[1],currentTrackEvent.delta);
+        currentTrackEvent.outcome = activePlayers[1] ? activePlayers[1].name + ' riceve +' + applied + ' punti.' : 'Bonus non assegnato.';
     } else if (currentTrackEvent.type === 'last') {
-        give(activePlayers[activePlayers.length-1],currentTrackEvent.delta);
-        currentTrackEvent.outcome = activePlayers[activePlayers.length-1].name + ' riceve +' + currentTrackEvent.delta + ' punti.';
+        const target = activePlayers[activePlayers.length-1];
+        const applied = give(target,currentTrackEvent.delta);
+        currentTrackEvent.outcome = target.name + ' riceve +' + applied + ' punti.';
     } else if (currentTrackEvent.type === 'topTwo') {
-        give(activePlayers[0],currentTrackEvent.delta);
-        if (activePlayers[1]) give(activePlayers[1],currentTrackEvent.delta);
-        currentTrackEvent.outcome = 'Bonus +' + currentTrackEvent.delta + ' ai primi due classificati.';
+        const first = give(activePlayers[0],currentTrackEvent.delta);
+        const second = activePlayers[1] ? give(activePlayers[1],currentTrackEvent.delta) : 0;
+        currentTrackEvent.outcome = 'Bonus +' + first + ' al primo' + (activePlayers[1] ? ' e +' + second + ' al secondo.' : '.');
     } else if (currentTrackEvent.type === 'random') {
         const target = activePlayers[Math.floor(Math.random()*activePlayers.length)];
-        give(target,currentTrackEvent.delta);
-        currentTrackEvent.outcome = target.name + ' trova una cassa bonus: +' + currentTrackEvent.delta + ' punti.';
+        const applied = give(target,currentTrackEvent.delta);
+        currentTrackEvent.outcome = target.name + ' trova una cassa bonus: +' + applied + ' punti.';
     }
 }
 
