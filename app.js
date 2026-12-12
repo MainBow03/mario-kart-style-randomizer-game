@@ -1439,7 +1439,7 @@ function renderTieBreakGroup() {
             '<img src="' + gpEscape(entry.url) + '" alt="" onerror="this.style.display=\'none\'">' :
             '<span>' + gpEscape(entry.emoji || '🏁') + '</span>';
         const value = result === undefined || result === null ? '—' : result;
-        const status = pending ? 'Deve tirare' : active ? 'In corso' : unresolved ? 'In attesa dello spareggio precedente' : 'Posizione confermata';
+        const status = group.rolling.has(item.key) ? 'Sta lanciando' : pending ? 'Deve tirare' : active ? 'Risultato da confermare' : unresolved ? 'In attesa dello spareggio precedente' : 'Posizione confermata';
         return '<div class="gp-tie-player"><div class="gp-tie-avatar">' + avatar + '</div><div class="gp-tie-name"><strong>' + gpEscape(entry.name) + '</strong><small>' + status + '</small></div><div class="gp-tie-value">' + value + '</div><button type="button" onclick="rollTieBreakDie(\'' + item.key + '\')" ' + (!pending || group.rolling.has(item.key) || group.bulkRolling ? 'disabled' : '') + '>' + (group.rolling.has(item.key) ? '⏳' : pending ? '🎲 Lancia' : '✓') + '</button></div>';
     }).join('');
     const bulkButton = document.getElementById('tie-break-roll-all');
