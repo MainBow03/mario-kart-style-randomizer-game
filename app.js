@@ -1366,6 +1366,7 @@ function openTieBreak(groups,title,onDone) {
             const keys = group.entries.map(function(entry) { return entry.key; });
             return Object.assign({},group,{
                 rolls:{},
+                segments:[{keys:keys.slice(),resolved:false}],
                 activeKeys:keys.slice(),
                 pendingKeys:keys.slice(),
                 rolling:new Set(),
@@ -1388,18 +1389,21 @@ function renderTieBreakGroup() {
     const faces = Math.max(6,group.entries.length*3);
     document.getElementById('tie-break-title').textContent = tieBreakState.title;
     document.getElementById('tie-break-copy').textContent = group.label + ' · spareggio con D' + faces + (group.round > 1 ? ' · tentativo ' + group.round : '');
-    document.getElementById('tie-break-note').textContent = group.note || 'Ogni corridore tira una volta. Se esce lo stesso numero, ritirano soltanto quelli ancora in parità.';
+    document.getElementById('tie-break-note').textContent = group.note || 'Ogni corridore tira una volta. Se esce lo stesso numero, rilanciano soltanto quelli ancora in parità.';
     const list = document.getElementById('tie-break-group');
     list.innerHTML = group.entries.map(function(item) {
         const result = group.rolls[item.key];
         const pending = group.pendingKeys.includes(item.key);
-        const stillCompeting = group.activeKeys.includes(item.key);
+        const active = group.activeKeys.includes(item.key);
+        const unresolved = group.segments.some(function(segment) {
+            return !segment.resolved && segment.keys.includes(item.key);
+        });
         const entry = item.entry;
         const avatar = entry.url ?
             '<img src="' + gpEscape(entry.url) + '" alt="" onerror="this.style.display=\'none\'">' :
             '<span>' + gpEscape(entry.emoji || '🏁') + '</span>';
         const value = result === undefined || result === null ? '—' : result;
-        const status = pending ? 'Deve tirare' : stillCompeting ? 'Nuovo lancio in corso' : 'Risultato confermato';
+        const status = pending ? 'Deve tirare' : active ? 'In corso' : unresolved ? 'In attesa dello spareggio precedente' : 'Posizione confermata';
         return '<div class="gp-tie-player"><div class="gp-tie-avatar">' + avatar + '</div><div class="gp-tie-name"><strong>' + gpEscape(entry.name) + '</strong><small>' + status + '</small></div><div class="gp-tie-value">' + value + '</div><button type="button" onclick="rollTieBreakDie(\'' + item.key + '\')" ' + (!pending || group.rolling.has(item.key) || group.bulkRolling ? 'disabled' : '') + '>' + (group.rolling.has(item.key) ? '⏳' : pending ? '🎲 Lancia' : '✓') + '</button></div>';
     }).join('');
     const bulkButton = document.getElementById('tie-break-roll-all');
@@ -1407,10 +1411,10 @@ function renderTieBreakGroup() {
     bulkButton.textContent = group.bulkRolling ? '⏳ Lancio in corso…' : group.pendingKeys.length ? '⚡ Lancia tutti i dadi rimasti (' + group.pendingKeys.length + ')' : 'Spareggio completato';
 }
 
-function rollTieBreakDie(key) {
+function rollTieBreakDie(key,fromBulk) {
     if (!tieBreakState) return;
     const group = tieBreakState.groups[tieBreakState.groupIndex];
-    if (!group.pendingKeys.includes(key) || group.rolling.has(key) || group.bulkRolling) return;
+    if (!group.pendingKeys.includes(key) || group.rolling.has(key) || (group.bulkRolling && !fromBulk)) return;
     group.rolling.add(key);
     renderTieBreakGroup();
     setTimeout(function() {
@@ -1418,8 +1422,10 @@ function rollTieBreakDie(key) {
         group.rolls[key] = Math.floor(Math.random()*faces)+1;
         group.rolling.delete(key);
         group.pendingKeys = group.pendingKeys.filter(function(item) { return item !== key; });
-        renderTieBreakGroup();
-        if (group.pendingKeys.length === 0 && group.rolling.size === 0) evaluateTieBreakGroup();
+        if (group.pendingKeys.length === 0 && group.rolling.size === 0) {
+            group.bulkRolling = false;
+            evaluateTieBreakGroup();
+        } else renderTieBreakGroup();
     },420);
 }
 
@@ -1433,8 +1439,7 @@ function rollAllTieBreaks() {
     pending.forEach(function(key,index) {
         setTimeout(function() {
             if (!tieBreakState || tieBreakState.groups[tieBreakState.groupIndex] !== group) return;
-            group.bulkRolling = false;
-            rollTieBreakDie(key);
+            rollTieBreakDie(key,true);
         },index*150);
     });
 }
@@ -1442,28 +1447,36 @@ function rollAllTieBreaks() {
 function evaluateTieBreakGroup() {
     if (!tieBreakState) return;
     const group = tieBreakState.groups[tieBreakState.groupIndex];
-    const counts = {};
-    group.activeKeys.forEach(function(key) {
+    const segmentIndex = group.segments.findIndex(function(segment) { return !segment.resolved; });
+    if (segmentIndex < 0) return;
+    const segment = group.segments[segmentIndex];
+    const buckets = new Map();
+    segment.keys.forEach(function(key) {
         const value = group.rolls[key];
-        counts[value] = (counts[value] || 0) + 1;
+        if (!buckets.has(value)) buckets.set(value,[]);
+        buckets.get(value).push(key);
     });
-    const stillTiedKeys = group.activeKeys.filter(function(key) {
-        return counts[group.rolls[key]] > 1;
+    const orderedBuckets = Array.from(buckets.entries()).sort(function(a,b) { return Number(b[0])-Number(a[0]); });
+    const replacementSegments = orderedBuckets.map(function(bucket) {
+        return {keys:bucket[1],resolved:bucket[1].length===1};
     });
-    const stillTiedSet = new Set(stillTiedKeys);
-    group.activeKeys = stillTiedKeys;
+    group.segments.splice.apply(group.segments,[segmentIndex,1].concat(replacementSegments));
+    const nextSegment = group.segments.find(function(item) { return !item.resolved; });
     group.bulkRolling = false;
-    if (stillTiedKeys.length) {
-        group.pendingKeys = stillTiedKeys.slice();
+    if (nextSegment) {
+        group.activeKeys = nextSegment.keys.slice();
+        group.pendingKeys = nextSegment.keys.slice();
+        group.activeKeys.forEach(function(key) { group.rolls[key] = null; });
         group.round++;
-        group.note = 'Nuova parità: rilanciano soltanto i corridori ancora appaiati. Chi ha già ottenuto un risultato distinto resta confermato.';
+        group.note = 'Rilanciano solo i corridori ancora in parità. I gruppi già separati mantengono l’ordine conquistato.';
         renderTieBreakGroup();
         return;
     }
-    const ordered = group.entries.slice().sort(function(a,b) { return group.rolls[b.key]-group.rolls[a.key]; });
-    ordered.forEach(function(item,index) {
-        item.entry[group.rankProperty] = index+1;
-        item.entry[group.rollProperty] = group.rolls[item.key];
+    const orderedKeys = group.segments.reduce(function(all,part) { return all.concat(part.keys); },[]);
+    orderedKeys.forEach(function(key,index) {
+        const entry = group.entries.find(function(item) { return item.key === key; }).entry;
+        entry[group.rankProperty] = index+1;
+        entry[group.rollProperty] = group.rolls[key];
     });
     tieBreakState.groupIndex++;
     if (tieBreakState.groupIndex < tieBreakState.groups.length) {
