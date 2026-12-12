@@ -1379,6 +1379,7 @@ function rollDice(playerId, auto) {
     const button = document.getElementById('btn-roll-' + playerId);
     if (!button) return;
     if (!auto) {
+        button.disabled = true;
         button.classList.add('dice-rolling','gp-dice-live');
         button.textContent = '🎲';
         setTimeout(function() { finalizeRoll(player,button); },700);
@@ -1396,6 +1397,7 @@ function finalizeRoll(player,button) {
         button.textContent = '🎲';
         button.classList.remove('bg-red-600','hover:bg-red-500');
         button.classList.add('bg-orange-500','hover:bg-orange-400');
+        button.disabled = false;
     } else {
         player.roll2 = value;
         if (label) label.textContent = '[ ' + player.roll1 + ' ] + [ ' + value + ' ] = ' + (player.roll1+value);
