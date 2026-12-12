@@ -770,6 +770,9 @@ let finishBusy = false;
 let favoriteIds = GPStore.getFavorites();
 let tieBreakState = null;
 let gpToastTimer = null;
+let raceCountdownTimer = null;
+let raceCountdownToken = 0;
+let raceControlsLocked = false;
 
 function gpClone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -1239,8 +1242,62 @@ function startChampionship() {
     setupRaceScreen(false);
 }
 
+
+function stopRaceCountdown() {
+    raceCountdownToken++;
+    if (raceCountdownTimer !== null) clearTimeout(raceCountdownTimer);
+    raceCountdownTimer = null;
+}
+
+function setRaceControlsLocked(locked) {
+    raceControlsLocked = !!locked;
+    document.querySelectorAll('#race-grid button[id^="btn-roll-"]').forEach(function(button) {
+        const playerId = button.id.slice('btn-roll-'.length);
+        const player = playersState.find(function(item) { return item.id === playerId; });
+        button.disabled = raceControlsLocked || !player || player.roll2 !== null;
+    });
+    const autoButton = document.getElementById('btn-auto-roll');
+    if (autoButton) autoButton.disabled = raceControlsLocked;
+}
+
+function startRaceCountdown() {
+    stopRaceCountdown();
+    const token = raceCountdownToken;
+    const banner = document.getElementById('race-start-banner');
+    if (!banner) {
+        setRaceControlsLocked(false);
+        return;
+    }
+    const steps = ['3','2','1','VIA!'];
+    let index = 0;
+    setRaceControlsLocked(true);
+    banner.classList.remove('hidden');
+    function showStep() {
+        if (token !== raceCountdownToken) return;
+        banner.classList.remove('gp-countdown-pop');
+        banner.textContent = steps[index];
+        void banner.offsetWidth;
+        banner.classList.add('gp-countdown-pop');
+        if (index < steps.length - 1) {
+            index++;
+            raceCountdownTimer = setTimeout(showStep,650);
+        } else {
+            raceCountdownTimer = setTimeout(function() {
+                if (token !== raceCountdownToken) return;
+                banner.classList.remove('gp-countdown-pop');
+                banner.classList.add('hidden');
+                raceCountdownTimer = null;
+                setRaceControlsLocked(false);
+            },550);
+        }
+    }
+    showStep();
+}
+
 function setupRaceScreen(preserveRolls) {
     preserveRolls = !!preserveRolls;
+    stopRaceCountdown();
+    raceControlsLocked = false;
     if (!preserveRolls) {
         captureRoundStartSnapshot();
         roundPointsApplied = false;
@@ -1307,24 +1364,30 @@ function setupRaceScreen(preserveRolls) {
     document.getElementById('btn-finish-race').classList.add('hidden');
     checkAllRolled();
     switchScreen('screen-race');
+    if (preserveRolls) setRaceControlsLocked(false);
+    else startRaceCountdown();
 }
 
 function rollDice(playerId, auto) {
     auto = !!auto;
+    if (raceControlsLocked) {
+        gpToast('Partenza in corso: i dadi si sbloccano al VIA!');
+        return;
+    }
     const player = playersState.find(function(item) { return item.id === playerId; });
     if (!player || (player.roll1 !== null && player.roll2 !== null)) return;
     const button = document.getElementById('btn-roll-' + playerId);
     if (!button) return;
     if (!auto) {
-        button.classList.add('dice-rolling');
-        button.textContent = '⏳';
-        setTimeout(function() { finalizeRoll(player,button); },260);
+        button.classList.add('dice-rolling','gp-dice-live');
+        button.textContent = '🎲';
+        setTimeout(function() { finalizeRoll(player,button); },700);
     } else finalizeRoll(player,button);
 }
 
 function finalizeRoll(player,button) {
     if (!player || !button || (player.roll1 !== null && player.roll2 !== null)) return;
-    button.classList.remove('dice-rolling');
+    button.classList.remove('dice-rolling','gp-dice-live');
     const value = Math.floor(Math.random()*12)+1;
     const label = document.getElementById('rolls-text-' + player.id);
     if (player.roll1 === null) {
@@ -1346,6 +1409,10 @@ function finalizeRoll(player,button) {
 }
 
 function rollAllRemaining() {
+    if (raceControlsLocked) {
+        gpToast('Aspetta il VIA per lanciare i dadi.');
+        return;
+    }
     playersState.filter(function(player) { return !player.isEliminated; }).forEach(function(player) {
         if (player.roll1 === null) rollDice(player.id,true);
         if (player.roll2 === null) rollDice(player.id,true);
@@ -1603,6 +1670,18 @@ function renderRoundResults() {
     const info = getCurrentTrack();
     const trackLabel = document.getElementById('results-track-label');
     if (trackLabel) trackLabel.textContent = info.cup.name + ' · ' + info.track.name;
+    const winnerCard = document.getElementById('results-winner-card');
+    if (winnerCard) {
+        const winner = activePlayers[0];
+        if (winner) {
+            winnerCard.classList.remove('hidden');
+            winnerCard.innerHTML =
+                '<div class="gp-race-winner-kicker">🏁 VINCITORE DEL CIRCUITO</div>' +
+                '<div class="gp-race-winner-main"><div class="gp-race-winner-avatar"><img src="' + gpEscape(winner.url) + '" alt="' + gpEscape(winner.name) + '" onerror="this.style.display=\'none\'"><span>' + gpEscape((winner.name||'?').charAt(0).toUpperCase()) + '</span></div>' +
+                '<div class="gp-race-winner-copy"><strong>' + gpEscape(winner.name) + '</strong><small>' + gpEscape(info.cup.name) + ' · ' + gpEscape(info.track.name) + '</small></div>' +
+                '<div class="gp-race-winner-points">+' + (winner.pointsWonThisRound||0) + '<small>PT</small></div></div>';
+        } else winnerCard.classList.add('hidden');
+    }
     const eventCard = document.getElementById('results-event-card');
     if (eventCard) {
         if (currentTrackEvent) {
