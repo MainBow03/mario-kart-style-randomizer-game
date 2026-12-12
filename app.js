@@ -14,7 +14,7 @@
 
         // --- STATE VARIABLES ---
         let gameMode = 'normal';
-        let config = { players: 8, races: 4, teams: 4, teamMembers: 3, cupId: 'mushroom', trackEventsEnabled: false };
+        let config = { players: 8, normalPlayers: 8, races: 4, teams: 4, teamMembers: 3, cupId: 'mushroom', trackEventsEnabled: false };
         let selectedCharacters = [];
         let playersState = []; 
         let teamScoresState = [];
@@ -1026,15 +1026,51 @@ function fillRandomSelection() {
 function setConfig(key, value) {
     config[key] = value;
     if (key === 'players') {
+        if (gameMode !== 'team') config.normalPlayers = value;
         document.querySelectorAll('.config-btn').forEach(function(button) {
-            button.classList.remove('border-green-500','bg-green-600');
+            button.classList.remove('border-green-500','bg-green-600','border-yellow-600','bg-yellow-900/30','text-yellow-500','font-black');
             button.classList.add('border-gray-600','bg-gray-700');
         });
         const button = document.getElementById('btn-p-' + value);
         if (button) {
-            button.classList.remove('border-gray-600','bg-gray-700','bg-yellow-900/30','border-yellow-600');
+            button.classList.remove('border-gray-600','bg-gray-700','bg-yellow-900/30','border-yellow-600','text-yellow-500','font-black');
             button.classList.add('border-green-500','bg-green-600');
         }
+    }
+}
+
+function setGameMode(mode) {
+    const nextMode = ['normal','elimination','team'].includes(mode) ? mode : 'normal';
+    const wasTeam = gameMode === 'team';
+    gameMode = nextMode;
+    if (wasTeam && nextMode !== 'team') setConfig('players',config.normalPlayers || 8);
+
+    document.querySelectorAll('.mode-btn').forEach(function(button) {
+        button.classList.remove('border-green-500','bg-green-600');
+        button.classList.add('border-gray-600','bg-gray-700');
+    });
+    const activeId = nextMode === 'normal' ? 'btn-mode-normal' : nextMode === 'elimination' ? 'btn-mode-elim' : 'btn-mode-team';
+    const activeButton = document.getElementById(activeId);
+    if (activeButton) {
+        activeButton.classList.remove('border-gray-600','bg-gray-700');
+        activeButton.classList.add('border-green-500','bg-green-600');
+    }
+    const racesContainer = document.getElementById('races-container');
+    const playersContainer = document.getElementById('players-config-container');
+    const teamContainer = document.getElementById('team-config-container');
+    if (nextMode === 'elimination') {
+        racesContainer.classList.add('hidden');
+        playersContainer.classList.remove('hidden');
+        teamContainer.classList.add('hidden');
+    } else if (nextMode === 'team') {
+        racesContainer.classList.remove('hidden');
+        playersContainer.classList.add('hidden');
+        teamContainer.classList.remove('hidden');
+        updateTeamPlayersTotal();
+    } else {
+        racesContainer.classList.remove('hidden');
+        playersContainer.classList.remove('hidden');
+        teamContainer.classList.add('hidden');
     }
 }
 
